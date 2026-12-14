@@ -7,7 +7,6 @@ const getUser = async (req, res) => {
       "User-Agent": "GitAnalyzer",
     };
 
-    // Add authentication only if a token exists
     if (process.env.GITHUB_TOKEN) {
       headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
     }
@@ -20,23 +19,17 @@ const getUser = async (req, res) => {
     const data = await response.json();
 
     if (!response.ok) {
-      console.error("GitHub API Error:", response.status, data.message);
-
       return res.status(response.status).json({
-        success: false,
-        message: data.message || "GitHub API request failed",
+        message: data.message || "Unable to fetch GitHub profile",
       });
     }
 
-    return res.status(200).json({
-      success: true,
-      data,
-    });
+    // Return raw GitHub profile data
+    return res.status(200).json(data);
   } catch (error) {
-    console.error("Server Error:", error);
+    console.error("User Controller Error:", error);
 
     return res.status(500).json({
-      success: false,
       message: "Internal server error",
     });
   }
