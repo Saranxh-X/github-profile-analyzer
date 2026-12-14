@@ -1,4 +1,5 @@
-const API_BASE_URL = "http://localhost:5000/api/users";
+const API_BASE_URL =
+  "https://github-profile-analyzer-1-mbbj.onrender.com/api/users";
 
 export const getUserProfile = async (username) => {
   const response = await fetch(
