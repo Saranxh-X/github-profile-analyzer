@@ -1,139 +1,103 @@
+const GITHUB_API = "https://api.github.com";
+
+const getHeaders = () => ({
+  Accept: "application/vnd.github+json",
+  "User-Agent": "GitAnalyzer",
+  Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+});
+
+// Fetch repositories
+const fetchRepos = async (username) => {
+  const response = await fetch(
+    `${GITHUB_API}/users/${encodeURIComponent(username)}/repos?per_page=100`,
+    { headers: getHeaders() },
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || "Unable to fetch repositories");
+  }
+
+  return data;
+};
+
+// Limit simultaneous GitHub requests
+const processWithLimit = async (items, limit, callback) => {
+  const results = [];
+
+  for (let i = 0; i < items.length; i += limit) {
+    const batch = items.slice(i, i + limit);
+    const batchResults = await Promise.all(batch.map(callback));
+    results.push(...batchResults);
+  }
+
+  return results;
+};
+
+// Overall language statistics
 const getLanguages = async (req, res) => {
   try {
     const username = req.params.username;
+    const repos = await fetchRepos(username);
 
-    // Fetch all public repositories
-    const response = await fetch(
-      `https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-          Accept: "application/vnd.github+json",
-        },
-      },
-    );
+    const results = await processWithLimit(repos, 5, async (repo) => {
+      const response = await fetch(
+        `${GITHUB_API}/repos/${encodeURIComponent(repo.owner.login)}/${encodeURIComponent(repo.name)}/languages`,
+        { headers: getHeaders() },
+      );
 
-    if (!response.ok) {
-      const errorData = await response.json();
+      if (!response.ok) {
+        console.error(
+          `Language API failed for ${repo.name}: ${response.status}`,
+        );
+        return {};
+      }
 
-      return res.status(response.status).json({
-        message: errorData.message || "Unable to fetch repositories",
-      });
-    }
+      return response.json();
+    });
 
-    const repos = await response.json();
     const languageStats = {};
 
-    // Fetch language statistics for every repository
-    await Promise.all(
-      repos.map(async (repo) => {
-        try {
-          const langResponse = await fetch(
-            `https://api.github.com/repos/${encodeURIComponent(repo.owner.login)}/${encodeURIComponent(repo.name)}/languages`,
-            {
-              headers: {
-                Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-                Accept: "application/vnd.github+json",
-              },
-            },
-          );
+    results.forEach((languages) => {
+      Object.entries(languages).forEach(([language, bytes]) => {
+        languageStats[language] = (languageStats[language] || 0) + bytes;
+      });
+    });
 
-          if (!langResponse.ok) {
-            console.error(
-              `Failed to fetch languages for ${repo.name}:`,
-              langResponse.status,
-            );
-            return;
-          }
-
-          const languages = await langResponse.json();
-
-          for (const language in languages) {
-            languageStats[language] =
-              (languageStats[language] || 0) + languages[language];
-          }
-        } catch (error) {
-          console.error(`Error processing ${repo.name}:`, error);
-        }
-      }),
-    );
-
-    res.json(languageStats);
+    return res.json(languageStats);
   } catch (error) {
     console.error("Language calculation error:", error);
 
-    res.status(500).json({
-      message: "Unable to calculate language statistics",
+    return res.status(500).json({
+      message: error.message,
     });
   }
 };
 
+// Repository-wise language statistics
 const getRepoLanguages = async (req, res) => {
   try {
     const username = req.params.username;
+    const repos = await fetchRepos(username);
 
-    // Fetch all public repositories
-    const response = await fetch(
-      `https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-          Accept: "application/vnd.github+json",
-        },
-      },
-    );
+    const results = await processWithLimit(repos, 5, async (repo) => {
+      const response = await fetch(
+        `${GITHUB_API}/repos/${encodeURIComponent(repo.owner.login)}/${encodeURIComponent(repo.name)}/languages`,
+        { headers: getHeaders() },
+      );
 
-    if (!response.ok) {
-      const errorData = await response.json();
+      if (!response.ok) return [repo.name, {}];
 
-      return res.status(response.status).json({
-        message: errorData.message || "Unable to fetch repositories",
-      });
-    }
+      return [repo.name, await response.json()];
+    });
 
-    const repos = await response.json();
-    const repoLanguages = {};
-
-    // Fetch language statistics for each repository
-    await Promise.all(
-      repos.map(async (repo) => {
-        try {
-          const langResponse = await fetch(
-            `https://api.github.com/repos/${encodeURIComponent(repo.owner.login)}/${encodeURIComponent(repo.name)}/languages`,
-            {
-              headers: {
-                Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-                Accept: "application/vnd.github+json",
-              },
-            },
-          );
-
-          if (!langResponse.ok) {
-            console.error(
-              `Failed to fetch languages for ${repo.name}:`,
-              langResponse.status,
-            );
-
-            repoLanguages[repo.name] = {};
-            return;
-          }
-
-          const languages = await langResponse.json();
-
-          repoLanguages[repo.name] = languages;
-        } catch (error) {
-          console.error(`Error processing ${repo.name}:`, error);
-          repoLanguages[repo.name] = {};
-        }
-      }),
-    );
-
-    res.json(repoLanguages);
+    return res.json(Object.fromEntries(results));
   } catch (error) {
     console.error("Repository language error:", error);
 
-    res.status(500).json({
-      message: "Unable to fetch repository language statistics",
+    return res.status(500).json({
+      message: error.message,
     });
   }
 };
