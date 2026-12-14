@@ -4,6 +4,12 @@ const getRepos = async (req, res) => {
 
     const response = await fetch(
       `https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=100`,
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+          Accept: "application/vnd.github+json",
+        },
+      },
     );
 
     if (!response.ok) {

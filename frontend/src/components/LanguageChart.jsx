@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+
 import {
   PieChart,
   Pie,
@@ -18,6 +19,9 @@ const COLORS = [
   "#E6C98D",
   "#D99B9B",
   "#9BA99D",
+  "#82C4C9",
+  "#B5A0D5",
+  "#D9B5A0",
 ];
 
 function LanguageChart({ username }) {
@@ -34,7 +38,7 @@ function LanguageChart({ username }) {
         const data = await getUserLanguages(username);
         setLanguages(data);
       } catch (err) {
-        setError(err.message);
+        setError(err.message || "Failed to fetch languages");
       } finally {
         setLoading(false);
       }
@@ -45,56 +49,102 @@ function LanguageChart({ username }) {
     }
   }, [username]);
 
-  const chartData = Object.entries(languages).map(
-    ([language, bytes]) => ({
-      name: language,
-      value: bytes,
-    })
-  );
+  // Convert language object into chart data
+  const chartData = Object.entries(languages).map(([language, bytes]) => ({
+    name: language,
+    value: bytes,
+  }));
 
-  if (loading) return <p>Loading language statistics...</p>;
-  if (error) return <p>{error}</p>;
+  // Calculate total bytes
+  const totalBytes = chartData.reduce((total, item) => total + item.value, 0);
+
+  // Calculate percentage
+  const percentageData = chartData.map((item) => ({
+    ...item,
+    percentage: totalBytes
+      ? ((item.value / totalBytes) * 100).toFixed(1)
+      : "0.0",
+  }));
+
+  if (loading) {
+    return <p>Loading language statistics...</p>;
+  }
+
+  if (error) {
+    return <p className="error-message">{error}</p>;
+  }
 
   return (
     <section className="language-section" id="languages">
       <div className="section-heading">
         <p className="section-tag">CODE BREAKDOWN</p>
+
         <h2>Language Distribution</h2>
+
         <p>Discover the technologies behind your repositories.</p>
       </div>
 
       <div className="language-card">
-        {chartData.length > 0 ? (
-          <ResponsiveContainer width="100%" height={350}>
+        {percentageData.length > 0 ? (
+          <ResponsiveContainer width="100%" height={420}>
             <PieChart>
               <Pie
-                data={chartData}
+                data={percentageData}
                 dataKey="value"
                 nameKey="name"
                 cx="50%"
-                cy="50%"
-                outerRadius={120}
-                label={({ name, percent }) =>
-                  `${name} ${(percent * 100).toFixed(1)}%`
-                }
+                cy="45%"
+                outerRadius={130}
+                paddingAngle={0}
+                stroke="none"
+                strokeWidth={0}
+                isAnimationActive={false}
               >
-                {chartData.map((entry, index) => (
+                {percentageData.map((entry, index) => (
                   <Cell
                     key={entry.name}
                     fill={COLORS[index % COLORS.length]}
+                    stroke="none"
+                    strokeWidth={0}
                   />
                 ))}
               </Pie>
 
+              {/* HOVER TOOLTIP */}
               <Tooltip
-                formatter={(value) => `${value.toLocaleString()} bytes`}
+                formatter={(value, name, props) => [
+                  `${props.payload.percentage}%`,
+                  props.payload.name,
+                ]}
+                contentStyle={{
+                  backgroundColor: "#151D17",
+                  border: "1px solid #A3D9A5",
+                  borderRadius: "10px",
+                  padding: "10px 14px",
+                  fontSize: "13px",
+                }}
+                labelStyle={{
+                  display: "none",
+                }}
               />
 
-              <Legend />
+              {/* BOTTOM LEGEND */}
+              <Legend
+                verticalAlign="bottom"
+                align="center"
+                layout="horizontal"
+                wrapperStyle={{
+                  paddingTop: "20px",
+                  fontSize: "13px",
+                  color: "#9BA99D",
+                }}
+              />
             </PieChart>
           </ResponsiveContainer>
         ) : (
-          <p>No programming language data available.</p>
+          <p className="no-language-data">
+            No programming language data available.
+          </p>
         )}
       </div>
     </section>
